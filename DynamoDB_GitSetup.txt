@@ -1,0 +1,712 @@
+DynamoDB using Node.js
+
+sudo apt update
+sudo apt install nodejs npm -y
+sudo snap install aws-cli --classic
+aws --version
+
+node -v
+npm -v
+aws --version
+
+npm init -y
+npm install @aws-sdk/client-dynamodb @aws-sdk/lib-dynamodb
+
+
+package.json
+```
+{
+  "name": "dynamodb-nodejs",
+  "version": "1.0.0",
+  "description": "DynamoDB operations with Node.js",
+  "main": "dynamodb-operations.js",
+  "type": "module",
+  "scripts": {
+    "start": "node dynamodb-operations.js"
+  },
+  "dependencies": {
+    "@aws-sdk/client-dynamodb": "^3.490.0",
+    "@aws-sdk/lib-dynamodb": "^3.490.0"
+  }
+}
+```
+
+```
+  =import { 
+  DynamoDBClient, 
+  CreateTableCommand, 
+  DeleteTableCommand, 
+  DescribeTableCommand,
+  waitUntilTableExists,
+  waitUntilTableNotExists
+} from "@aws-sdk/client-dynamodb";
+import { 
+  DynamoDBDocumentClient, 
+  PutCommand, 
+  GetCommand, 
+  UpdateCommand, 
+  DeleteCommand,
+  ScanCommand
+} from "@aws-sdk/lib-dynamodb";
+
+// Initialize DynamoDB client
+const client = new DynamoDBClient({ 
+  region: "us-east-1" // Change to your preferred region
+});
+const docClient = DynamoDBDocumentClient.from(client);
+
+const TABLE_NAME = "Users";
+
+// Create Table
+async function createTable() {
+  console.log("Creating table...");
+  
+  const params = {
+    TableName: TABLE_NAME,
+    KeySchema: [
+      { AttributeName: "userId", KeyType: "HASH" } // Partition key
+    ],
+    AttributeDefinitions: [
+      { AttributeName: "userId", AttributeType: "S" }
+    ],
+    BillingMode: "PAY_PER_REQUEST" // On-demand billing
+  };
+
+  try {
+    const command = new CreateTableCommand(params);
+    const result = await client.send(command);
+    console.log("Table creation initiated:", result.TableDescription.TableName);
+    
+    // Wait for table to be active
+    console.log("Waiting for table to become active...");
+    await waitUntilTableExists({ client }, { TableName: TABLE_NAME });
+    console.log("Table is now active!");
+    
+    return result;
+  } catch (error) {
+    if (error.name === "ResourceInUseException") {
+      console.log("Table already exists");
+    } else {
+      console.error("Error creating table:", error);
+      throw error;
+    }
+  }
+}
+
+// Add sample data
+async function addSampleData() {
+  console.log("Adding sample data...");
+  
+  const users = [
+    {
+      userId: "user1",
+      name: "John Doe",
+      email: "john@example.com",
+      age: 30,
+      city: "New York"
+    },
+    {
+      userId: "user2", 
+      name: "Jane Smith",
+      email: "jane@example.com",
+      age: 25,
+      city: "Los Angeles"
+    },
+    {
+      userId: "user3",
+      name: "Bob Johnson",
+      email: "bob@example.com", 
+      age: 35,
+      city: "Chicago"
+    }
+  ];
+
+  try {
+    for (const user of users) {
+      const command = new PutCommand({
+        TableName: TABLE_NAME,
+        Item: user
+      });
+      await docClient.send(command);
+      console.log(`Added user: ${user.name}`);
+    }
+  } catch (error) {
+    console.error("Error adding sample data:", error);
+    throw error;
+  }
+}
+
+// Get item
+async function getUser(userId) {
+  console.log(`Getting user: ${userId}`);
+  
+  try {
+    const command = new GetCommand({
+      TableName: TABLE_NAME,
+      Key: { userId }
+    });
+    
+    const result = await docClient.send(command);
+    if (result.Item) {
+      console.log("User found:", result.Item);
+      return result.Item;
+    } else {
+      console.log("User not found");
+      return null;
+    }
+  } catch (error) {
+    console.error("Error getting user:", error);
+    throw error;
+  }
+}
+
+// Update item (modify a field)
+async function updateUserField(userId, fieldName, newValue) {
+  console.log(`Updating ${fieldName} for user: ${userId}`);
+  
+  try {
+    const command = new UpdateCommand({
+      TableName: TABLE_NAME,
+      Key: { userId },
+      UpdateExpression: `SET #field = :value`,
+      ExpressionAttributeNames: {
+        "#field": fieldName
+      },
+      ExpressionAttributeValues: {
+        ":value": newValue
+      },
+      ReturnValues: "ALL_NEW"
+    });
+    
+    const result = await docClient.send(command);
+    console.log("Updated user:", result.Attributes);
+    return result.Attributes;
+  } catch (error) {
+    console.error("Error updating user:", error);
+    throw error;
+  }
+}
+
+// Scan table to show all items
+async function scanTable() {
+  console.log("Scanning table for all users...");
+  
+  try {
+    const command = new ScanCommand({
+      TableName: TABLE_NAME
+    });
+    
+    const result = await docClient.send(command);
+    console.log("All users:");
+    result.Items.forEach(item => {
+      console.log(`- ${item.name} (${item.userId}): ${item.email}, Age: ${item.age}, City: ${item.city}`);
+    });
+    return result.Items;
+  } catch (error) {
+    console.error("Error scanning table:", error);
+    throw error;
+  }
+}
+
+// Delete Table
+async function deleteTable() {
+  console.log("Deleting table...");
+  
+  try {
+    const command = new DeleteTableCommand({
+      TableName: TABLE_NAME
+    });
+    
+    const result = await client.send(command);
+    console.log("Table deletion initiated:", result.TableDescription.TableName);
+    
+    // Wait for table to be deleted
+    console.log("Waiting for table to be deleted...");
+    await waitUntilTableNotExists({ client }, { TableName: TABLE_NAME });
+    console.log("Table deleted successfully!");
+    
+    return result;
+  } catch (error) {
+    console.error("Error deleting table:", error);
+    throw error;
+  }
+}
+
+// Main execution function
+async function main() {
+  try {
+    console.log("=== DynamoDB Operations Demo ===\n");
+    
+    // 1. Create table
+    await createTable();
+    
+    // 2. Add sample data
+    await addSampleData();
+    
+    // 3. Show all users
+    console.log("\n--- Initial Data ---");
+    await scanTable();
+    
+    // 4. Get specific user
+    console.log("\n--- Get User ---");
+    await getUser("user1");
+    
+    // 5. Update user field
+    console.log("\n--- Update User Field ---");
+    await updateUserField("user1", "age", 31);
+    await updateUserField("user2", "city", "San Francisco");
+    
+    // 6. Show updated data
+    console.log("\n--- Updated Data ---");
+    await scanTable();
+    
+    // 7. Delete table
+    console.log("\n--- Delete Table ---");
+    await deleteTable();
+    
+    console.log("\n=== Demo Complete ===");
+    
+  } catch (error) {
+    console.error("Demo failed:", error);
+  }
+}
+
+// Run the demo
+main();
+
+```
+
+
+
+
+
+DynamoDB using Go:
+sudo apt install golang-go -y
+go version
+
+# Install Go (if not already installed)
+sudo apt install golang-go -y
+
+# Create Go project directory
+mkdir dynamodb-go
+cd dynamodb-go
+
+# Initialize Go module
+go mod init dynamodb-operations
+
+# Install AWS SDK for Go
+go get github.com/aws/aws-sdk-go-v2/config
+go get github.com/aws/aws-sdk-go-v2/service/dynamodb
+go get github.com/aws/aws-sdk-go-v2/feature/dynamodb/attributevalue
+go get github.com/aws/aws-sdk-go-v2/aws
+
+
+nano main.go
+```
+package main
+
+import (
+	"context"
+	"fmt"
+	"log"
+	"time"
+
+	"github.com/aws/aws-sdk-go-v2/aws"
+	"github.com/aws/aws-sdk-go-v2/config"
+	"github.com/aws/aws-sdk-go-v2/feature/dynamodb/attributevalue"
+	"github.com/aws/aws-sdk-go-v2/service/dynamodb"
+	"github.com/aws/aws-sdk-go-v2/service/dynamodb/types"
+)
+
+const tableName = "UsersGo"
+
+type User struct {
+	UserID string `dynamodbav:"userId"`
+	Name   string `dynamodbav:"name"`
+	Email  string `dynamodbav:"email"`
+	Age    int    `dynamodbav:"age"`
+	City   string `dynamodbav:"city"`
+}
+
+type DynamoDBService struct {
+	client *dynamodb.Client
+}
+
+func NewDynamoDBService() (*DynamoDBService, error) {
+	cfg, err := config.LoadDefaultConfig(context.TODO(), config.WithRegion("us-east-1"))
+	if err != nil {
+		return nil, fmt.Errorf("unable to load SDK config: %v", err)
+	}
+
+	return &DynamoDBService{
+		client: dynamodb.NewFromConfig(cfg),
+	}, nil
+}
+
+func (d *DynamoDBService) CreateTable(ctx context.Context) error {
+
+	fmt.Println("Creating table...")
+
+	input := &dynamodb.CreateTableInput{
+		TableName: aws.String(tableName),
+
+		KeySchema: []types.KeySchemaElement{
+			{
+				AttributeName: aws.String("userId"),
+				KeyType:       types.KeyTypeHash,
+			},
+		},
+
+		AttributeDefinitions: []types.AttributeDefinition{
+			{
+				AttributeName: aws.String("userId"),
+				AttributeType: types.ScalarAttributeTypeS,
+			},
+		},
+
+		BillingMode: types.BillingModePayPerRequest,
+	}
+
+	_, err := d.client.CreateTable(ctx, input)
+	if err != nil {
+		var resourceInUseException *types.ResourceInUseException
+		if ok := err.(*types.ResourceInUseException); ok == resourceInUseException {
+			fmt.Println("Table already exists")
+			return nil
+		}
+		return fmt.Errorf("failed to create table: %v", err)
+	}
+
+	fmt.Println("Table creation initiated:", tableName)
+
+	fmt.Println("Waiting for table to become active...")
+
+	waiter := dynamodb.NewTableExistsWaiter(d.client)
+
+	err = waiter.Wait(
+		ctx,
+		&dynamodb.DescribeTableInput{
+			TableName: aws.String(tableName),
+		},
+		2*time.Minute,
+	)
+
+	if err != nil {
+		return fmt.Errorf("failed waiting for table to be active: %v", err)
+	}
+
+	fmt.Println("Table is now active!")
+
+	return nil
+}
+
+func (d *DynamoDBService) AddSampleData(ctx context.Context) error {
+
+	fmt.Println("Adding sample data...")
+
+	users := []User{
+		{
+			UserID: "user1",
+			Name:   "John Doe",
+			Email:  "john@example.com",
+			Age:    30,
+			City:   "New York",
+		},
+		{
+			UserID: "user2",
+			Name:   "Jane Smith",
+			Email:  "jane@example.com",
+			Age:    25,
+			City:   "Los Angeles",
+		},
+		{
+			UserID: "user3",
+			Name:   "Bob Johnson",
+			Email:  "bob@example.com",
+			Age:    35,
+			City:   "Chicago",
+		},
+	}
+
+	for _, user := range users {
+
+		item, err := attributevalue.MarshalMap(user)
+		if err != nil {
+			return fmt.Errorf("failed to marshal user %s: %v", user.UserID, err)
+		}
+
+		input := &dynamodb.PutItemInput{
+			TableName: aws.String(tableName),
+			Item:      item,
+		}
+
+		_, err = d.client.PutItem(ctx, input)
+
+		if err != nil {
+			return fmt.Errorf("failed to put user %s: %v", user.UserID, err)
+		}
+
+		fmt.Printf("Added user: %s\n", user.Name)
+	}
+
+	return nil
+}
+
+func (d *DynamoDBService) GetUser(ctx context.Context, userID string) (*User, error) {
+
+	fmt.Printf("Getting user: %s\n", userID)
+
+	input := &dynamodb.GetItemInput{
+		TableName: aws.String(tableName),
+		Key: map[string]types.AttributeValue{
+			"userId": &types.AttributeValueMemberS{Value: userID},
+		},
+	}
+
+	result, err := d.client.GetItem(ctx, input)
+
+	if err != nil {
+		return nil, fmt.Errorf("failed to get user %s: %v", userID, err)
+	}
+
+	if result.Item == nil {
+		fmt.Println("User not found")
+		return nil, nil
+	}
+
+	var user User
+
+	err = attributevalue.UnmarshalMap(result.Item, &user)
+
+	if err != nil {
+		return nil, fmt.Errorf("failed to unmarshal user: %v", err)
+	}
+
+	fmt.Printf("User found: %+v\n", user)
+
+	return &user, nil
+}
+
+func (d *DynamoDBService) UpdateUserField(ctx context.Context, userID, fieldName string, newValue interface{}) (*User, error) {
+
+	fmt.Printf("Updating %s for user: %s\n", fieldName, userID)
+
+	attrValue, err := attributevalue.Marshal(newValue)
+
+	if err != nil {
+		return nil, fmt.Errorf("failed to marshal new value: %v", err)
+	}
+
+	input := &dynamodb.UpdateItemInput{
+		TableName: aws.String(tableName),
+
+		Key: map[string]types.AttributeValue{
+			"userId": &types.AttributeValueMemberS{Value: userID},
+		},
+
+		UpdateExpression: aws.String("SET #field = :value"),
+
+		ExpressionAttributeNames: map[string]string{
+			"#field": fieldName,
+		},
+
+		ExpressionAttributeValues: map[string]types.AttributeValue{
+			":value": attrValue,
+		},
+
+		ReturnValues: types.ReturnValueAllNew,
+	}
+
+	result, err := d.client.UpdateItem(ctx, input)
+
+	if err != nil {
+		return nil, fmt.Errorf("failed to update user %s: %v", userID, err)
+	}
+
+	var updatedUser User
+
+	err = attributevalue.UnmarshalMap(result.Attributes, &updatedUser)
+
+	if err != nil {
+		return nil, fmt.Errorf("failed to unmarshal updated user: %v", err)
+	}
+
+	fmt.Printf("Updated user: %+v\n", updatedUser)
+
+	return &updatedUser, nil
+}
+
+func (d *DynamoDBService) ScanTable(ctx context.Context) ([]User, error) {
+
+	fmt.Println("Scanning table for all users...")
+
+	input := &dynamodb.ScanInput{
+		TableName: aws.String(tableName),
+	}
+
+	result, err := d.client.Scan(ctx, input)
+
+	if err != nil {
+		return nil, fmt.Errorf("failed to scan table: %v", err)
+	}
+
+	var users []User
+
+	err = attributevalue.UnmarshalListOfMaps(result.Items, &users)
+
+	if err != nil {
+		return nil, fmt.Errorf("failed to unmarshal users: %v", err)
+	}
+
+	fmt.Println("All users:")
+
+	for _, user := range users {
+		fmt.Printf(
+			"- %s (%s): %s, Age: %d, City: %s\n",
+			user.Name,
+			user.UserID,
+			user.Email,
+			user.Age,
+			user.City,
+		)
+	}
+
+	return users, nil
+}
+
+func (d *DynamoDBService) DeleteTable(ctx context.Context) error {
+
+	fmt.Println("Deleting table...")
+
+	input := &dynamodb.DeleteTableInput{
+		TableName: aws.String(tableName),
+	}
+
+	_, err := d.client.DeleteTable(ctx, input)
+
+	if err != nil {
+		return fmt.Errorf("failed to delete table: %v", err)
+	}
+
+	fmt.Println("Table deletion initiated:", tableName)
+
+	fmt.Println("Waiting for table to be deleted...")
+
+	waiter := dynamodb.NewTableNotExistsWaiter(d.client)
+
+	err = waiter.Wait(
+		ctx,
+		&dynamodb.DescribeTableInput{
+			TableName: aws.String(tableName),
+		},
+		2*time.Minute,
+	)
+
+	if err != nil {
+		return fmt.Errorf("failed waiting for table to be deleted: %v", err)
+	}
+
+	fmt.Println("Table deleted successfully!")
+
+	return nil
+}
+
+func main() {
+
+	ctx := context.Background()
+
+	dynamoService, err := NewDynamoDBService()
+
+	if err != nil {
+		log.Fatalf("Failed to initialize DynamoDB service: %v", err)
+	}
+
+	fmt.Println("=== DynamoDB Operations Demo (Go) ===\n")
+
+	if err := dynamoService.CreateTable(ctx); err != nil {
+		log.Fatalf("Failed to create table: %v", err)
+	}
+
+	if err := dynamoService.AddSampleData(ctx); err != nil {
+		log.Fatalf("Failed to add sample data: %v", err)
+	}
+
+	fmt.Println("\n--- Initial Data ---")
+
+	if _, err := dynamoService.ScanTable(ctx); err != nil {
+		log.Fatalf("Failed to scan table: %v", err)
+	}
+
+	fmt.Println("\n--- Get User ---")
+
+	if _, err := dynamoService.GetUser(ctx, "user1"); err != nil {
+		log.Fatalf("Failed to get user: %v", err)
+	}
+
+	fmt.Println("\n--- Update User Fields ---")
+
+	if _, err := dynamoService.UpdateUserField(ctx, "user1", "age", 31); err != nil {
+		log.Fatalf("Failed to update user age: %v", err)
+	}
+
+	if _, err := dynamoService.UpdateUserField(ctx, "user2", "city", "San Francisco"); err != nil {
+		log.Fatalf("Failed to update user city: %v", err)
+	}
+
+	fmt.Println("\n--- Updated Data ---")
+
+	if _, err := dynamoService.ScanTable(ctx); err != nil {
+		log.Fatalf("Failed to scan table: %v", err)
+	}
+
+	fmt.Println("\n--- Delete Table ---")
+
+	if err := dynamoService.DeleteTable(ctx); err != nil {
+		log.Fatalf("Failed to delete table: %v", err)
+	}
+
+	fmt.Println("\n=== Demo Complete ===")
+}
+
+```
+
+nano go.mod
+
+```
+module dynamodb-operations
+
+go 1.21
+
+require (
+	github.com/aws/aws-sdk-go-v2 v1.24.0
+	github.com/aws/aws-sdk-go-v2/config v1.26.1
+	github.com/aws/aws-sdk-go-v2/feature/dynamodb/attributevalue v1.12.12
+	github.com/aws/aws-sdk-go-v2/service/dynamodb v1.26.6
+)
+
+```
+
+go mod tidy 
+go run main.go
+
+
+GIT:
+sudo apt install git -y
+git config --global user.name "Your Name"
+git config --global user.email "your-email@example.com"
+
+create a repo
+git init
+git add.
+git commit -m "inital"
+git remote add origin the link you got after creating repo
+git remote -v
+git push -u origin main
+paste PAT in place of password
+
+after first push 
+git add.
+git commit -m "update"
+git push
+
+
