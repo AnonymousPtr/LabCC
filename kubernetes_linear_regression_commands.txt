@@ -1,0 +1,127 @@
+nano app.js
+const express = require("express");
+
+const app = express();
+app.use(express.json());
+
+// Linear regression parameters
+const m = 2;
+const b = 1;
+
+app.post("/predict", (req, res) => {
+    const x = req.body.x;
+
+    if (x === undefined) {
+        return res.status(400).json({ error: "Input x required" });
+    }
+
+    const prediction = m * x + b;
+
+    res.json({
+        input: x,
+        prediction: prediction
+    });
+});
+
+app.get("/", (req, res) => {
+    res.send("Linear Regression ML Service Running");
+});
+
+app.listen(3000, () => {
+    console.log("Server running on port 3000");
+});
+
+
+nano package.json
+{
+  "name": "linear-regression-service",
+  "version": "1.0.0",
+  "main": "app.js",
+  "dependencies": {
+    "express": "^4.18.2"
+  }
+}
+
+nano dockerfile:
+FROM node:18
+
+WORKDIR /app
+
+COPY package.json .
+
+RUN npm install
+
+COPY . .
+
+EXPOSE 3000
+
+CMD ["node", "app.js"]
+
+
+
+minikube start --driver=docker
+kubectl get nodes
+eval $(minikube docker-env)
+docker build -t lr-service .
+docker images
+
+nano deployment.yaml
+apiVersion: apps/v1
+kind: Deployment
+
+metadata:
+  name: lr-deployment
+
+spec:
+  replicas: 1
+
+  selector:
+    matchLabels:
+      app: lr-app
+
+  template:
+    metadata:
+      labels:
+        app: lr-app
+
+    spec:
+      containers:
+      - name: lr-container
+        image: lr-service
+        imagePullPolicy: Never
+        ports:
+        - containerPort: 3000
+        
+kubectl apply -f deployment.yaml
+kubectl get pods
+
+nano service.yaml
+
+apiVersion: v1
+kind: Service
+
+metadata:
+  name: lr-service
+
+spec:
+  type: NodePort
+
+  selector:
+    app: lr-app
+
+  ports:
+  - port: 3000
+    targetPort: 3000
+    nodePort: 30007
+    
+kubectl apply -f service.yaml
+kubectl get services
+kubectl describe service lr-service
+
+minikube ip
+curl -X POST http://192.168.49.2:30007/predict \
+-H "Content-Type: application/json" \
+-d '{"x":5}'
+
+
+

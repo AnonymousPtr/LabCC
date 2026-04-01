@@ -1,0 +1,106 @@
+sudo apt update
+
+# Docker
+sudo apt install docker.io -y
+sudo usermod -aG docker $USER
+newgrp docker
+
+# kubectl
+sudo snap install kubectl --classic
+
+# Minikube
+curl -LO https://storage.googleapis.com/minikube/releases/latest/minikube-linux-amd64
+sudo install minikube-linux-amd64 /usr/local/bin/minikube
+
+# Helm
+curl https://raw.githubusercontent.com/helm/helm/main/scripts/get-helm-3 | bash
+
+# OpenFaaS CLI
+curl -sSL https://cli.openfaas.com | sudo sh
+
+
+minikube start --driver=docker
+kubectl get nodes
+
+helm repo add openfaas https://openfaas.github.io/faas-netes/
+helm repo update
+
+kubectl create namespace openfaas
+kubectl create namespace openfaas-fn
+
+helm upgrade openfaas openfaas/openfaas \
+--install \
+--namespace openfaas \
+--set functionNamespace=openfaas-fn \
+--set generateBasicAuth=true
+
+kubectl get secret -n openfaas basic-auth \
+-o jsonpath="{.data.basic-auth-password}" | base64 --decode
+
+kubectl port-forward -n openfaas svc/gateway 8080:8080
+
+faas-cli login --username admin --password <password>
+faas-cli template pull
+ls template
+
+faas-cli new hello-world --lang node18
+nano hello-world/handler.js
+'use strict'
+
+module.exports = async (event, context) => {
+  return "Hello from OpenFaaS 🚀";
+};
+
+export OPENFAAS_PREFIX=vinny2203
+docker login
+faas-cli build -f stack.yaml
+faas-cli push -f stack.yaml
+faas-cli deploy -f stack.yaml
+faas-cli list
+curl http://127.0.0.1:8080/function/hello-world
+
+kubectl get pods -n openfaas-fn
+kubectl get pods -n openfaas
+kubectl port-forward -n openfaas svc/prometheus 9090:9090
+http://127.0.0.1:9090
+gateway_function_invocation_total
+for i in {1..20}; do
+curl http://127.0.0.1:8080/function/hello-world
+done
+
+
+CI/CD:
+sudo apt install terraform -y
+terraform version
+mkdir openfaas-ci
+cd openfaas-ci
+nano main.tf
+provider "kubernetes" {
+  config_path = "~/.kube/config"
+}
+
+resource "kubernetes_manifest" "openfaas_function" {
+  manifest = {
+    apiVersion = "openfaas.com/v1"
+    kind       = "Function"
+
+    metadata = {
+      name      = "hello-world"
+      namespace = "openfaas-fn"
+    }
+
+    spec = {
+      name  = "hello-world"
+      image = "vinny2203/hello-world:latest"
+    }
+  }
+}
+
+terraform init
+terraform apply
+kubectl get functions -n openfaas-fn
+terraform destroy
+git init
+git branch -M main
+git add .
+git commit -m "terraform openfaas"

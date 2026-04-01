@@ -1,0 +1,15 @@
+prometheus
+
+sudo snap install helm --classic
+helm repo add prometheus-community https://prometheus-community.github.io/helm-charts
+helm install prometheus prometheus-community/prometheus
+kubectl get pods
+kubectl port-forward svc/prometheus-server 9090:80
+
+container_memory_usage_bytes
+container_spec_memory_limit_bytes
+100 - (avg by(instance)(rate(node_cpu_seconds_total{mode="idle"}[1m])) * 100)
+node_memory_MemTotal_bytes - node_memory_MemAvailable_bytes
+
+remember to see the port you are forwarding 
+

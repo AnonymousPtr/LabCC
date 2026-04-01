@@ -1,0 +1,101 @@
+nano app.js
+
+const express = require("express");
+
+const app = express();
+
+const latitude = 13.0108;
+const longitude = 74.7943;
+
+app.get("/gps", (req, res) => {
+    res.json({
+        classroom: "IIIT Classroom",
+        latitude: latitude,
+        longitude: longitude
+    });
+});
+
+app.listen(3000, () => {
+    console.log("GPS service running on port 3000");
+});
+
+
+nano package.json
+{
+  "name": "gps-service",
+  "version": "1.0.0",
+  "dependencies": {
+    "express": "^4.18.2"
+  }
+}
+
+
+nano dockerfile
+FROM node:18
+
+WORKDIR /app
+
+COPY package*.json ./
+
+RUN npm install
+
+COPY . .
+
+EXPOSE 3000
+
+CMD ["node","app.js"]
+
+
+docker build -t gps-service .
+minikube start
+eval $(minikube docker-env)
+
+docker build -t gps-service .
+
+nano deployment.yaml
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: gps-deployment
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: gps
+  template:
+    metadata:
+      labels:
+        app: gps
+    spec:
+      containers:
+      - name: gps-container
+        image: gps-service
+        imagePullPolicy: Never
+        ports:
+        - containerPort: 3000
+        
+nano service.yaml
+
+apiVersion: v1
+kind: Service
+metadata:
+  name: gps-service
+spec:
+  type: NodePort
+  selector:
+    app: gps
+  ports:
+    - protocol: TCP
+      port: 80
+      targetPort: 3000
+      nodePort: 30007
+      
+      
+
+kubectl apply -f deployment.yaml
+kubectl apply -f service.yaml
+
+kubectl get pods
+minikube service gps-service
+
+remember if not working or cant get check for the relative addresses

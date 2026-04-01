@@ -1,0 +1,113 @@
+sudo apt update
+sudo apt install -y gnupg software-properties-common curl
+
+curl -fsSL https://apt.releases.hashicorp.com/gpg | sudo apt-key add -
+
+sudo apt-add-repository \
+"deb https://apt.releases.hashicorp.com $(lsb_release -cs) main"
+
+sudo apt update
+sudo apt install terraform
+
+terraform -v
+
+minikube start
+kubectl get nodes
+
+nano provider.tf
+provider "kubernetes" {
+  config_path = "~/.kube/config"
+}
+
+nano main.tf
+resource "kubernetes_deployment" "mongodb_deployment" {
+
+  metadata {
+    name = "mongodb-deployment"
+    labels = {
+      app = "mongodb"
+    }
+  }
+
+  spec {
+
+    replicas = 1
+
+    selector {
+      match_labels = {
+        app = "mongodb"
+      }
+    }
+
+    template {
+
+      metadata {
+        labels = {
+          app = "mongodb"
+        }
+      }
+
+      spec {
+
+        container {
+          image = "mongo:latest"
+          name  = "mongodb"
+
+          port {
+            container_port = 27017
+          }
+
+        }
+
+      }
+
+    }
+
+  }
+
+}
+
+
+terraform init
+terraform plan
+terraform apply
+
+kubectl get pods
+
+
+Mongodb localhost
+sudo apt update
+sudo apt install mongodb
+sudo systemctl start mongodb
+sudo systemctl status mongodb
+
+mongosh
+use btech_success
+db.stories.insertOne({
+  name: "Vinayak",
+  year: 2026,
+  achievement: "Built DevOps pipeline with Terraform"
+})
+
+db.stories.insertMany([
+{
+name:"Vinayak",
+achievement:"Deployed Kubernetes with Terraform"
+},
+{
+name:"Student2",
+achievement:"Built CI/CD pipeline"
+},
+{
+name:"Student3",
+achievement:"Implemented MongoDB service"
+}
+])
+
+db.stories.find()
+db.stories.deleteOne({name:"Student2"})
+use btech_success
+db.dropDatabase()
+
+
+

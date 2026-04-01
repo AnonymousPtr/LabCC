@@ -1,0 +1,133 @@
+kubernets
+
+sudo apt update
+sudo apt install -y kubectl
+kubectl --version
+
+curl -LO https://storage.googleapis.com/minikube/releases/latest/minikube-linux-amd64
+sudo install minikube-linux-amd64 /usr/local/bin/minikube
+minikube version
+
+
+using docker as driver
+minikube start --driver=docker
+kubectl cluster-info
+lubectl get nodes
+minikube dashboard
+
+deployment commands
+kubectl create deployment web-app --image=nginx
+kubectl get pods
+kubectl expose deployment web-app --type=NodePort --port=80
+
+
+
+example of ML thingy :
+nano app.py 
+```
+from flask import Flask, request, jsonify
+import numpy as np
+
+app = Flask(__name__)
+
+@app.route('/predict', methods=['POST'])
+def predict():
+    data = request.json['number']
+    prediction = data * 2
+    return jsonify({"prediction": prediction})
+
+if __name__ == "__main__":
+    app.run(host='0.0.0.0', port=5000)
+```
+
+nano requirements.txt
+```
+flask
+numpy
+```
+
+nano Dockerfile
+```
+FROM python:3.9
+
+WORKDIR /app
+
+COPY . .
+
+RUN pip install -r requirements.txt
+
+EXPOSE 5000
+
+CMD ["python","app.py"]
+```
+
+to build docker image:
+
+eval $(minikube docker-env)
+docker build -t ml-service
+
+nano ml-deployment.yaml
+```
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: ml-deployment
+
+spec:
+  replicas: 1
+
+  selector:
+    matchLabels:
+      app: ml-app
+
+  template:
+    metadata:
+      labels:
+        app: ml-app
+
+    spec:
+      containers:
+      - name: ml-container
+        image: ml-service
+        imagePullPolicy: Never
+        ports:
+        - containerPort: 5000
+```
+
+kubectl apply -f ml-deployment.yaml
+kubectl get pods
+
+
+nano ml-service.yaml
+
+```
+apiVersion: v1
+kind: Service
+
+metadata:
+  name: ml-service
+
+spec:
+  type: NodePort
+
+  selector:
+    app: ml-app
+
+  ports:
+  - port: 5000
+    targetPort: 5000
+    nodePort: 30007
+```
+
+kubectl apply -f ml-service.yaml
+kubectl get services
+
+minikube service ml-service --url
+
+
+test prediction:
+curl -X POST http://192.168.49.2:30007/predict \
+-H "Content-Type: application/json" \
+-d '{"number":5}'
+
+
